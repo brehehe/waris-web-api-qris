@@ -1,0 +1,355 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "WARIS Dynamic QRIS API Gateway",
+    "version": "1.0.0",
+    "description": "Dokumentasi RESTful API resmi WARIS (Web API QRIS) untuk transformasi QRIS Statis menjadi QRIS Dinamis berstandar EMVCo MPM, pengecekan status transaksi real-time, manajemen saldo dompet, dan notifikasi webhook otomatis.",
+    "contact": {
+      "name": "Dukungan Integrasi WARIS",
+      "url": "https://analisis.giradia.id"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://analisis.giradia.id/api/v1",
+      "description": "Production API Gateway"
+    },
+    {
+      "url": "http://127.0.0.1:8000/api/v1",
+      "description": "Local Development Server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-KEY",
+        "description": "API Key merchant (didapatkan dari dashboard Developer)"
+      },
+      "ApiSecretAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-SECRET",
+        "description": "Secret key merchant untuk verifikasi integritas permintaan (opsional jika API Key valid)"
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health Check Service",
+        "description": "Memeriksa status operasional API Gateway WARIS.",
+        "responses": {
+          "200": {
+            "description": "Service beroperasi dengan normal.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "OK",
+                  "service": "WARIS Dynamic QRIS API Gateway",
+                  "version": "1.0.0",
+                  "timestamp": "2026-11-05T15:30:00+07:00"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/qris/generate": {
+      "post": {
+        "summary": "Generate QRIS Dinamis",
+        "description": "Menghasilkan payload QRIS Dinamis EMVCo MPM dengan menyisipkan nominal (Tag 54) dan menghitung ulang CRC-16 otomatis.",
+        "security": [
+          { "ApiKeyAuth": [] }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount", "reference_id"],
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "minimum": 1,
+                    "example": 75000,
+                    "description": "Nominal pembayaran dalam Rupiah (minimal Rp 1)."
+                  },
+                  "reference_id": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "INV-20261105-001",
+                    "description": "Nomor invoice / ID unik transaksi toko Anda."
+                  },
+                  "qris_code": {
+                    "type": "string",
+                    "example": "random",
+                    "description": "Kode QRIS spesifik toko Anda atau 'random' untuk auto-rotasi beban."
+                  },
+                  "callback_url": {
+                    "type": "string",
+                    "format": "uri",
+                    "example": "https://tokoanda.com/api/webhooks/waris",
+                    "description": "URL Webhook tujuan untuk menerima callback instan saat pembayaran lunas."
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": ["data_uri", "svg", "base64", "string"],
+                    "default": "data_uri",
+                    "description": "Format visual barcode yang dikembalikan."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "QRIS Dinamis berhasil dibuat.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "message": "QRIS Dinamis berhasil di-generate",
+                  "data": {
+                    "id": "01a1aaaf-deb1-72c4-bc68-beb7063554bb",
+                    "reference_id": "INV-20261105-001",
+                    "invoice_number": "INV-20261105-001",
+                    "order_id": "INV-20261105-001",
+                    "qris_code_used": "QRS-DEMO-01",
+                    "merchant_name": "Toko Demo",
+                    "amount": 75000,
+                    "fee_charged": 100,
+                    "remaining_balance": 99900,
+                    "qr_string": "00020101021226590016ID.CO.SHOPEE.WWW011893600918000077357202067735720303UMI51440014ID.CO.QRIS.WWW0215ID10210619075510303UMI5204539953033605405750005802ID5909Toko Demo6008SURABAYA61056024562070703A016304D1A4",
+                    "qr_image_data_uri": "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj...",
+                    "callback_url": "https://tokoanda.com/api/webhooks/waris",
+                    "status": "pending",
+                    "created_at": "2026-11-05T15:30:00+07:00"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Saldo akun merchant tidak mencukupi untuk biaya generate fee."
+          }
+        }
+      }
+    },
+    "/qris/status/{reference_id}": {
+      "get": {
+        "summary": "Cek Status Transaksi / Invoice",
+        "description": "Membaca status transaksi QRIS secara real-time berdasarkan nomor referensi invoice. Dapat diakses secara publik oleh frontend checkout maupun dengan X-API-KEY.",
+        "parameters": [
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "INV-20261105-001",
+            "description": "Nomor invoice / reference_id pesanan."
+          },
+          {
+            "name": "trx",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Alternatif query parameter untuk nomor transaksi."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Informasi status transaksi berhasil diambil.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "message": "Transaksi telah LUNAS.",
+                  "data": {
+                    "reference_id": "INV-20261105-001",
+                    "invoice_number": "INV-20261105-001",
+                    "order_id": "INV-20261105-001",
+                    "trx": "INV-20261105-001",
+                    "amount": 75000,
+                    "fee_charged": 100,
+                    "status": "PAID",
+                    "status_lower": "paid",
+                    "is_paid": true,
+                    "paid_at": "2026-11-05T15:35:12+07:00",
+                    "merchant_name": "Toko Demo",
+                    "qris_code": "QRS-DEMO-01",
+                    "created_at": "2026-11-05T15:30:00+07:00"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nomor invoice tidak ditemukan."
+          }
+        }
+      }
+    },
+    "/transactions": {
+      "get": {
+        "summary": "Riwayat Transaksi (Paginated)",
+        "description": "Mengambil daftar riwayat transaksi QRIS merchant yang diurutkan dari terbaru.",
+        "security": [
+          { "ApiKeyAuth": [] }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 20, "maximum": 100 },
+            "description": "Jumlah record per halaman."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 1 },
+            "description": "Nomor halaman."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar transaksi berhasil dimuat.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": "01a1aaaf-deb1-72c4-bc68-beb7063554bb",
+                      "reference_id": "INV-20261105-001",
+                      "amount": 75000,
+                      "fee_charged": 100,
+                      "status": "paid",
+                      "paid_at": "2026-11-05T15:35:12+07:00",
+                      "created_at": "2026-11-05T15:30:00+07:00",
+                      "customer_qris": {
+                        "id": "01a1aa75-438e-7342-ac33-1a43db038ad2",
+                        "qris_code": "QRS-DEMO-01",
+                        "label": "QRIS Toko Demo"
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "current_page": 1,
+                    "last_page": 1,
+                    "total": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/transactions/{reference_id}/resend-webhook": {
+      "post": {
+        "summary": "Kirim Ulang Webhook Transaksi",
+        "description": "Mengantrekan pengiriman ulang notifikasi webhook callback untuk transaksi yang telah lunas.",
+        "security": [
+          { "ApiKeyAuth": [] }
+        ],
+        "parameters": [
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "INV-20261105-001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Webhook berhasil diantrekan untuk dikirim ulang.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "message": "Webhook untuk transaksi 'INV-20261105-001' telah berhasil diantrekan.",
+                  "data": {
+                    "reference_id": "INV-20261105-001",
+                    "status": "PAID",
+                    "amount": 75000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/balance": {
+      "get": {
+        "summary": "Cek Saldo & Tarif Biaya",
+        "description": "Mengambil informasi saldo dompet merchant, tarif fee per generate, dan sisa estimasi kuota transaksi.",
+        "security": [
+          { "ApiKeyAuth": [] }
+        ],
+        "responses": {
+          "200": {
+            "description": "Informasi saldo berhasil diambil.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "merchant_id": "01a1aac8-9bd8-7208-8715-f03d3d81f236",
+                    "merchant_name": "Budi Santoso",
+                    "balance": 150000,
+                    "fee_per_generate": 100,
+                    "estimated_remaining_generations": 1500,
+                    "active_qris_count": 2
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/qris/list": {
+      "get": {
+        "summary": "Daftar QRIS Statis Merchant",
+        "description": "Mengambil seluruh daftar QRIS toko yang aktif dan terdaftar pada akun merchant.",
+        "security": [
+          { "ApiKeyAuth": [] }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar QRIS toko berhasil diambil.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": "01a1aaca-ee49-7325-aee4-235586139fb5",
+                      "qris_code": "QRS-DEMO-01",
+                      "label": "QRIS Toko Utama",
+                      "merchant_name": "Toko Demo",
+                      "nmid": "ID1021061907551",
+                      "merchant_city": "SURABAYA",
+                      "is_active": true,
+                      "created_at": "2026-11-05T08:19:48.000000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

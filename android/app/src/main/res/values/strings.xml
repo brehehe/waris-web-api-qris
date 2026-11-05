@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">WARIS Listener</string>
+    <string name="title_activity_main">WARIS Listener</string>
+    <string name="package_name">id.waris.listener</string>
+    <string name="custom_url_scheme">id.waris.listener</string>
+</resources>

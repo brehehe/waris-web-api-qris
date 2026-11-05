@@ -1,0 +1,164 @@
+{
+  "info": {
+    "_postman_id": "waris-qris-api-v1",
+    "name": "WARIS Dynamic QRIS Gateway v1.0",
+    "description": "Koleksi resmi RESTful API WARIS untuk Generate QRIS Dinamis, Cek Status Transaksi, Webhook Re-delivery, dan Manajemen Saldo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://analisis.giradia.id/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "wrs_live_demo1234567890abcdef",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. QRIS Dinamis",
+      "item": [
+        {
+          "name": "Generate QRIS Dinamis",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-API-KEY", "value": "{{api_key}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" },
+              { "key": "Accept", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 75000,\n  \"reference_id\": \"INV-{{$timestamp}}\",\n  \"qris_code\": \"random\",\n  \"callback_url\": \"https://tokoanda.com/api/webhooks/waris\",\n  \"format\": \"data_uri\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/qris/generate",
+              "host": ["{{base_url}}"],
+              "path": ["qris", "generate"]
+            }
+          }
+        },
+        {
+          "name": "Cek Status Transaksi (Path Param)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/qris/status/TRX-20261105-00005",
+              "host": ["{{base_url}}"],
+              "path": ["qris", "status", "TRX-20261105-00005"]
+            }
+          }
+        },
+        {
+          "name": "Cek Status Transaksi (Query Param ?trx=)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/qris/status?trx=TRX-20261105-00005",
+              "host": ["{{base_url}}"],
+              "path": ["qris", "status"],
+              "query": [
+                { "key": "trx", "value": "TRX-20261105-00005" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Daftar QRIS Toko Aktif",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-KEY", "value": "{{api_key}}", "type": "text" },
+              { "key": "Accept", "value": "application/json", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/qris/list",
+              "host": ["{{base_url}}"],
+              "path": ["qris", "list"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Transaksi & Webhook",
+      "item": [
+        {
+          "name": "Riwayat Transaksi (Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-KEY", "value": "{{api_key}}", "type": "text" },
+              { "key": "Accept", "value": "application/json", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/transactions?limit=20&page=1",
+              "host": ["{{base_url}}"],
+              "path": ["transactions"],
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "page", "value": "1" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kirim Ulang Webhook Callback",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-API-KEY", "value": "{{api_key}}", "type": "text" },
+              { "key": "Accept", "value": "application/json", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/transactions/TRX-20261105-00005/resend-webhook",
+              "host": ["{{base_url}}"],
+              "path": ["transactions", "TRX-20261105-00005", "resend-webhook"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Akun & Saldo",
+      "item": [
+        {
+          "name": "Cek Saldo Dompet & Kuota",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-KEY", "value": "{{api_key}}", "type": "text" },
+              { "key": "Accept", "value": "application/json", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/account/balance",
+              "host": ["{{base_url}}"],
+              "path": ["account", "balance"]
+            }
+          }
+        },
+        {
+          "name": "Health Check API",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
+
