@@ -127,7 +127,7 @@ export default function Login() {
                     </form>
 
                     {/* Quick Demo Credentials for Reviewers */}
-                    <div className="mt-6 pt-5 border-t border-slate-100">
+                    {/* <div className="mt-6 pt-5 border-t border-slate-100">
                         <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                             <Sparkles className="size-3.5 text-amber-500" />
                             Akses Cepat Demo Akun
@@ -150,7 +150,7 @@ export default function Login() {
                                 <span className="text-[10px] text-slate-500 block truncate">admin@waris.id</span>
                             </button>
                         </div>
-                    </div>
+                    </div> */}
                 </motion.div>
 
                 {/* Registration Callout */}
