@@ -116,7 +116,7 @@ class PaymentLinkController extends Controller
     }
 
     /**
-     * Public Checkout Screen for buyer accessing https://analisis.giradia.id/pay/{reference}.
+     * Public Checkout Screen for buyer accessing https://webapiqris.biz.id/pay/{reference}.
      */
     public function showPublicPay(string $reference): Response
     {

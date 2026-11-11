@@ -77,7 +77,7 @@ public class NotificationListener extends NotificationListenerService {
                 return;
             }
 
-            String serverUrl = "https://analisis.giradia.id/api/v1/listener/notify";
+            String serverUrl = prefs.getString("server_url", "https://webapiqris.biz.id/api/v1/listener/notify");
             URL url = new URL(serverUrl);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");

@@ -5,9 +5,9 @@ const config: CapacitorConfig = {
   appName: 'WARIS Listener',
   webDir: 'public',
   server: {
-    // URL backend Cloudflare Tunnel produksi/trial
-    url: process.env.CAPACITOR_SERVER_URL || 'https://analisis.giradia.id/companion',
-    cleartext: false,
+    // URL backend produksi / trial
+    url: process.env.CAPACITOR_SERVER_URL || 'https://webapiqris.biz.id/companion',
+    cleartext: true,
   },
   android: {
     allowMixedContent: true,

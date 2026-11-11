@@ -159,6 +159,9 @@ export default function CompanionApp({
                 if ((window as any).WarisNative?.saveToken && parsed.device_token) {
                     (window as any).WarisNative.saveToken(parsed.device_token);
                 }
+                if ((window as any).WarisNative?.saveServerUrl) {
+                    (window as any).WarisNative.saveServerUrl(window.location.origin + '/api/v1/listener/notify');
+                }
             }
         } catch {
             // Ignore
@@ -377,6 +380,9 @@ export default function CompanionApp({
             if ((window as any).WarisNative?.saveToken && data.data.device_token) {
                 (window as any).WarisNative.saveToken(data.data.device_token);
             }
+            if ((window as any).WarisNative?.saveServerUrl) {
+                (window as any).WarisNative.saveServerUrl(window.location.origin + '/api/v1/listener/notify');
+            }
             setSuccessMessage(`Berhasil terhubung ke "${data.data.device_name}"!`);
             playChime();
             speakNotification('Perangkat kasir siap menerima notifikasi dana masuk.');
@@ -413,6 +419,9 @@ export default function CompanionApp({
                 localStorage.setItem('waris_companion_session', JSON.stringify(newSession));
                 if ((window as any).WarisNative?.saveToken && data.data.device_token) {
                     (window as any).WarisNative.saveToken(data.data.device_token);
+                }
+                if ((window as any).WarisNative?.saveServerUrl) {
+                    (window as any).WarisNative.saveServerUrl(window.location.origin + '/api/v1/listener/notify');
                 }
                 setSuccessMessage('Berhasil terhubung via Quick Trial Demo!');
                 playChime();

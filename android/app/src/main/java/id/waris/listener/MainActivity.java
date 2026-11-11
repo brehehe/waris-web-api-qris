@@ -25,6 +25,14 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void saveServerUrl(String serverUrl) {
+            getSharedPreferences("WARIS_PREFS", MODE_PRIVATE)
+                .edit()
+                .putString("server_url", serverUrl)
+                .apply();
+        }
+
+        @JavascriptInterface
         public void openNotificationSettings() {
             startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
         }
