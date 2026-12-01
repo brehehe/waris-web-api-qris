@@ -373,15 +373,31 @@ class _DashboardScreenState extends State<DashboardScreen>
                       style: TextStyle(fontSize: 12, color: Color(0xFF78350F)),
                     ),
                     const SizedBox(height: 10),
-                    ElevatedButton.icon(
-                      onPressed: () =>
-                          NativeListenerBridge.openNotificationSettings(),
-                      icon: const Icon(Icons.settings, size: 18),
-                      label: const Text('Buka Pengaturan Izin'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD97706),
-                        foregroundColor: Colors.white,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ElevatedButton.icon(
+                          onPressed: () =>
+                              NativeListenerBridge.openAppDetailsSettings(),
+                          icon: const Icon(Icons.security_rounded, size: 18),
+                          label: const Text('1. Buka Info Aplikasi'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0F172A),
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: () =>
+                              NativeListenerBridge.openNotificationSettings(),
+                          icon: const Icon(Icons.notifications_active, size: 18),
+                          label: const Text('2. Aktifkan Akses Notifikasi'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFD97706),
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

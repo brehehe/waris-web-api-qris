@@ -23,6 +23,10 @@ class NativeListenerBridge {
     await _methodChannel.invokeMethod('openNotificationSettings');
   }
 
+  static Future<void> openAppDetailsSettings() async {
+    await _methodChannel.invokeMethod('openAppDetailsSettings');
+  }
+
   static Future<void> saveCredentials({
     required String serverUrl,
     required String deviceToken,
