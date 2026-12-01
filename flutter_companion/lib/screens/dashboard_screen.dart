@@ -369,7 +369,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'Aktifkan izin Notification Listener agar aplikasi dapat membaca notifikasi pembayaran masuk dari Shopee Partner, GoBiz, BCA, BRI, Mandiri, dan lainnya.',
+                      'Aktifkan izin Notification Listener agar aplikasi dapat membaca notifikasi pembayaran masuk dari Shopee Partner, GoBiz, BCA, BRI, Mandiri, dan lainnya.\n\nJika tombol izin terkunci di Android 13+, buka Info Aplikasi WARIS Listener → ketuk titik tiga (⋮) di kanan atas → Izinkan setelan terbatas.',
                       style: TextStyle(fontSize: 12, color: Color(0xFF78350F)),
                     ),
                     const SizedBox(height: 10),
