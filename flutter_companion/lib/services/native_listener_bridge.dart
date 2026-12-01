@@ -1,0 +1,48 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
+
+class NativeListenerBridge {
+  static const MethodChannel _methodChannel =
+      MethodChannel('id.waris.waris_companion/listener');
+  static const EventChannel _eventChannel =
+      EventChannel('id.waris.waris_companion/events');
+
+  static Stream<Map<String, dynamic>>? _notificationStream;
+
+  static Future<bool> isNotificationPermissionGranted() async {
+    try {
+      final granted = await _methodChannel
+          .invokeMethod<bool>('isNotificationPermissionGranted');
+      return granted ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static Future<void> openNotificationSettings() async {
+    await _methodChannel.invokeMethod('openNotificationSettings');
+  }
+
+  static Future<void> saveCredentials({
+    required String serverUrl,
+    required String deviceToken,
+    bool enabled = true,
+  }) async {
+    await _methodChannel.invokeMethod('saveCredentials', {
+      'server_url': serverUrl,
+      'device_token': deviceToken,
+      'enabled': enabled,
+    });
+  }
+
+  static Future<void> clearCredentials() async {
+    await _methodChannel.invokeMethod('clearCredentials');
+  }
+
+  static Stream<Map<String, dynamic>> get notificationEvents {
+    _notificationStream ??= _eventChannel.receiveBroadcastStream().map(
+          (event) => Map<String, dynamic>.from(event as Map),
+        );
+    return _notificationStream!;
+  }
+}
