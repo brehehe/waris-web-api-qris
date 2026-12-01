@@ -74,23 +74,35 @@ class WalletService
     public function approveTopup(TopupRequest $topup, User $admin): WalletTransaction
     {
         return DB::transaction(function () use ($topup, $admin): WalletTransaction {
+            /** @var TopupRequest $lockedTopup */
+            $lockedTopup = TopupRequest::where('id', $topup->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedTopup->status === TopupStatus::Approved) {
+                return WalletTransaction::where('reference_type', 'topup_request')
+                    ->where('reference_id', $lockedTopup->id)
+                    ->latest('created_at')
+                    ->firstOrFail();
+            }
+
             /** @var Wallet $wallet */
-            $wallet = Wallet::where('user_id', $topup->user_id)
+            $wallet = Wallet::where('user_id', $lockedTopup->user_id)
                 ->lockForUpdate()
                 ->first();
 
             if (! $wallet) {
-                $wallet = Wallet::create(['user_id' => $topup->user_id, 'balance' => 0]);
+                $wallet = Wallet::create(['user_id' => $lockedTopup->user_id, 'balance' => 0]);
             }
 
-            $amount = (float) $topup->amount;
+            $amount = (float) $lockedTopup->amount;
             $balanceBefore = (float) $wallet->balance;
             $balanceAfter = $balanceBefore + $amount;
 
             $wallet->balance = $balanceAfter;
             $wallet->save();
 
-            $topup->update([
+            $lockedTopup->update([
                 'status' => TopupStatus::Approved,
                 'approved_by_user_id' => $admin->id,
                 'paid_at' => now(),
@@ -103,13 +115,13 @@ class WalletService
                 'balance_before' => $balanceBefore,
                 'balance_after' => $balanceAfter,
                 'reference_type' => 'topup_request',
-                'reference_id' => $topup->id,
-                'description' => "Topup saldo disetujui [Inv: {$topup->invoice_number}] oleh {$admin->name}",
+                'reference_id' => $lockedTopup->id,
+                'description' => "Topup saldo disetujui [Inv: {$lockedTopup->invoice_number}] oleh {$admin->name}",
                 'created_at' => now(),
             ]);
 
             try {
-                broadcast(new TopupApprovedEvent($topup, $balanceAfter));
+                broadcast(new TopupApprovedEvent($lockedTopup, $balanceAfter));
             } catch (\Throwable) {
                 // Ignore broadcast exception if Reverb server is offline
             }

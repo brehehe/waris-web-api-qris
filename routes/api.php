@@ -53,6 +53,7 @@ Route::prefix('v1')->group(function () {
 
         // Device Authenticated (Protected by X-DEVICE-TOKEN)
         Route::middleware(['auth.device'])->group(function () {
+            Route::get('status', [ListenerDeviceController::class, 'status']);
             Route::post('heartbeat', [ListenerDeviceController::class, 'heartbeat']);
             Route::post('notify', [ListenerDeviceController::class, 'notify']);
             Route::get('transactions', [ListenerDeviceController::class, 'transactions']);

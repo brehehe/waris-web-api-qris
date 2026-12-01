@@ -21,39 +21,48 @@ class NotificationParserService
         $sender = null;
         $amount = 0.0;
 
-        // Detect Bank / E-Wallet from Package Name or Text
+        // Detect Bank / E-Wallet / Merchant App from Package Name or Text
         $pkg = strtolower($packageName ?? '');
         $lower = strtolower($text);
 
-        if (str_contains($pkg, 'shopee') || str_contains($lower, 'shopee')) {
-            $bankName = 'SHOPEEPAY';
-        } elseif (str_contains($pkg, 'bca') || str_contains($lower, 'bca')) {
-            $bankName = 'BCA';
-        } elseif (str_contains($pkg, 'mandiri') || str_contains($pkg, 'bmri') || str_contains($lower, 'mandiri') || str_contains($lower, 'livin')) {
-            $bankName = 'MANDIRI';
-        } elseif (str_contains($pkg, 'bri') || str_contains($lower, 'bri') || str_contains($lower, 'brimo')) {
-            $bankName = 'BRI';
-        } elseif (str_contains($pkg, 'bni') || str_contains($lower, 'bni')) {
-            $bankName = 'BNI';
-        } elseif (str_contains($pkg, 'gojek') || str_contains($pkg, 'gobiz') || str_contains($lower, 'gopay')) {
-            $bankName = 'GOPAY';
-        } elseif (str_contains($pkg, 'dana') || str_contains($lower, 'dana')) {
-            $bankName = 'DANA';
-        } elseif (str_contains($pkg, 'ovo') || str_contains($lower, 'ovo')) {
-            $bankName = 'OVO';
-        } elseif (str_contains($pkg, 'seabank') || str_contains($lower, 'seabank')) {
-            $bankName = 'SEABANK';
+        $bankMap = [
+            'SHOPEEPAY' => ['shopee', 'shopeepay', 'spay', 'com.shopee'],
+            'GOBIZ' => ['gobiz', 'com.gojek.gobiz', 'gopay merchant'],
+            'GOPAY' => ['gojek', 'gopay'],
+            'DANA' => ['dana', 'id.dana'],
+            'OVO' => ['ovo', 'ovo.id'],
+            'BCA' => ['bca', 'mybca', 'com.bca', 'merchant bca'],
+            'MANDIRI' => ['mandiri', 'bmri', 'livin', 'com.bankmandiri'],
+            'BRI' => ['bri', 'brimo', 'brimerchant', 'id.co.bri'],
+            'BNI' => ['bni', 'wondr', 'src.com.bni'],
+            'SEABANK' => ['seabank'],
+            'BSI' => ['bsi', 'byond', 'bank syariah indonesia'],
+            'CIMB' => ['cimb', 'octo'],
+            'JAGO' => ['jago', 'bank jago'],
+            'PERMATA' => ['permata', 'permatamobile'],
+            'JENIUS' => ['jenius', 'btpn'],
+            'LINKAJA' => ['linkaja'],
+            'ASTRA' => ['astrapay'],
+        ];
+
+        foreach ($bankMap as $name => $keywords) {
+            foreach ($keywords as $kw) {
+                if (str_contains($pkg, $kw) || str_contains($lower, $kw)) {
+                    $bankName = $name;
+                    break 2;
+                }
+            }
         }
 
-        // Extract Amount: look for Rp, IDR, or numeric amounts
-        if (preg_match('/(?:rp|idr)\.?\s*([0-9\.,]+)/i', $text, $matches)) {
+        // Extract Amount: look for Rp, IDR, nominal, sebesar, or menerima Rp...
+        if (preg_match('/(?:rp|idr)\.?\s*([0-9]+(?:[.,][0-9]{3})*(?:[.,][0-9]{1,2})?)/i', $text, $matches)) {
             $amount = $this->cleanAmountString($matches[1]);
-        } elseif (preg_match('/sebesar\s+([0-9\.,]+)/i', $text, $matches)) {
+        } elseif (preg_match('/(?:sebesar|nominal|jumlah|senilai)\s+(?:rp\.?\s*)?([0-9]+(?:[.,][0-9]{3})*(?:[.,][0-9]{1,2})?)/i', $text, $matches)) {
             $amount = $this->cleanAmountString($matches[1]);
         }
 
         // Extract Sender info
-        if (preg_match('/dari\s+([A-Za-z0-9\s\.\-_\(\)]+?)(?:\.|\s+via|\s+sebesar|\s+saldo|\s+di|$)/i', $text, $matches)) {
+        if (preg_match('/(?:dari|oleh|pengirim)\s+([A-Za-z0-9\s\.\-_\(\)]+?)(?:\.|\s+via|\s+melalui|\s+sebesar|\s+senilai|\s+saldo|\s+di|\s+ke|$)/i', $text, $matches)) {
             $sender = trim($matches[1]);
         }
 

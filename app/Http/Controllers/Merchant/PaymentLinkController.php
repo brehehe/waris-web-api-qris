@@ -70,10 +70,10 @@ class PaymentLinkController extends Controller
         $fee = $user->getActiveFee();
 
         if (! $this->walletService->hasSufficientBalance($user, $fee)) {
-            return back()->with('error', 'Saldo dompet tidak mencukupi untuk biaya generate (Biaya: Rp '.number_format($fee, 0, ',', '.').'). Silakan isi saldo terlebih dahulu.');
+            return back()->with('error', 'Saldo dompet tidak mencukupi untuk biaya generate (Biaya: Rp ' . number_format($fee, 0, ',', '.') . '). Silakan isi saldo terlebih dahulu.');
         }
 
-        $referenceId = 'PAY-'.strtoupper(Str::random(8));
+        $referenceId = 'PAY-' . strtoupper(Str::random(8));
 
         // Select QRIS
         $qrisQuery = CustomerQris::where('user_id', $user->id)->where('is_active', true);
@@ -111,12 +111,12 @@ class PaymentLinkController extends Controller
 
             return back()->with('success', "Link pembayaran {$referenceId} berhasil dibuat! Bagikan URL ke pelanggan Anda.");
         } catch (Throwable $e) {
-            return back()->with('error', 'Gagal membuat link bayar: '.$e->getMessage());
+            return back()->with('error', 'Gagal membuat link bayar: ' . $e->getMessage());
         }
     }
 
     /**
-     * Public Checkout Screen for buyer accessing https://webapiqris.biz.id/pay/{reference}.
+     * Public Checkout Screen for buyer accessing http://localhost:8001/pay/{reference}.
      */
     public function showPublicPay(string $reference): Response
     {

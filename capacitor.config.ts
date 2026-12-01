@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'public',
   server: {
     // URL backend produksi / trial
-    url: process.env.CAPACITOR_SERVER_URL || 'https://webapiqris.biz.id/companion',
+    url: process.env.CAPACITOR_SERVER_URL || 'http://localhost:8001/companion',
     cleartext: true,
   },
   android: {

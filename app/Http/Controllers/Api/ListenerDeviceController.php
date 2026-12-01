@@ -64,6 +64,30 @@ class ListenerDeviceController extends Controller
     }
 
     /**
+     * Get current authenticated listener device status and merchant info.
+     */
+    public function status(Request $request): JsonResponse
+    {
+        /** @var ListenerDevice $device */
+        $device = $request->attributes->get('listener_device');
+        $device->loadMissing('user.wallet');
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'device_id' => $device->id,
+                'device_name' => $device->device_name,
+                'pairing_code' => $device->pairing_code,
+                'is_online' => $device->is_online,
+                'assigned_qris_codes' => $device->assigned_qris_codes ?? [],
+                'merchant_name' => $device->user?->name,
+                'merchant_balance' => (float) ($device->user?->wallet?->balance ?? 0),
+                'last_heartbeat_at' => $device->last_heartbeat_at?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /**
      * Heartbeat ping sent by Android app every 30-60s ("Pasti Ada Jaringannya").
      */
     public function heartbeat(Request $request): JsonResponse
@@ -163,6 +187,8 @@ class ListenerDeviceController extends Controller
             'match_type' => $matchType,
             'notification_id' => $result['notification']->id,
             'matched_reference_id' => $matchedRef,
+            'bank_name' => $validated['bank_name'],
+            'amount' => (float) $validated['amount'],
             'message' => $msg,
         ]);
     }
