@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
@@ -40,6 +41,30 @@ class _PairingScreenState extends State<PairingScreen> {
       };
     }
     return {'model': 'Flutter Device', 'version': 'Mobile'};
+  }
+
+  void _handleScannedPairing(String scanned) {
+    final trimmed = scanned.trim();
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic>) {
+        final code = decoded['pairing_code']?.toString().trim();
+        final server = decoded['server_url']?.toString().trim();
+
+        if (server != null && server.isNotEmpty) {
+          _serverUrlCtrl.text = server.replaceAll(RegExp(r'/+$'), '');
+        }
+        if (code != null && code.isNotEmpty) {
+          _pairingCodeCtrl.text = code.toUpperCase();
+          _submitPair();
+          return;
+        }
+      }
+    } catch (_) {
+      // Fallback: treat as plain pairing code string
+    }
+
+    _pairingCodeCtrl.text = trimmed.toUpperCase();
   }
 
   Future<void> _submitPair() async {
@@ -212,7 +237,7 @@ class _PairingScreenState extends State<PairingScreen> {
                               ),
                             );
                             if (scanned != null && scanned.isNotEmpty) {
-                              _pairingCodeCtrl.text = scanned.trim();
+                              _handleScannedPairing(scanned);
                             }
                           },
                         ),
