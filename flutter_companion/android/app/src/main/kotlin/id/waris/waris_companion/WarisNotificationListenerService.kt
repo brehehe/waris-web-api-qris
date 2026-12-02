@@ -8,6 +8,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import io.flutter.plugin.common.EventChannel
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.OutputStream
@@ -24,6 +25,10 @@ class WarisNotificationListenerService : NotificationListenerService() {
         const val KEY_DEVICE_TOKEN = "device_token"
         const val KEY_SERVER_URL = "server_url"
         const val KEY_IS_ENABLED = "listener_enabled"
+        const val KEY_PENDING_QUEUE = "pending_notification_queue"
+        private const val MAX_QUEUE_SIZE = 50
+
+        private val queueLock = Any()
 
         @Volatile
         var eventSink: EventChannel.EventSink? = null
@@ -104,10 +109,164 @@ class WarisNotificationListenerService : NotificationListenerService() {
             "topup berhasil",
             "isi saldo berhasil"
         )
+
+        fun getPendingQueueCount(context: Context): Int {
+            synchronized(queueLock) {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(KEY_PENDING_QUEUE, "[]") ?: "[]"
+                return try {
+                    JSONArray(raw).length()
+                } catch (_: Exception) {
+                    0
+                }
+            }
+        }
+
+        private fun enqueuePending(context: Context, packageName: String, rawText: String, timestamp: Long) {
+            synchronized(queueLock) {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(KEY_PENDING_QUEUE, "[]") ?: "[]"
+                val arr = try {
+                    JSONArray(raw)
+                } catch (_: Exception) {
+                    JSONArray()
+                }
+
+                // Cap queue size by dropping oldest if full
+                while (arr.length() >= MAX_QUEUE_SIZE) {
+                    arr.remove(0)
+                }
+
+                val item = JSONObject().apply {
+                    put("package_name", packageName)
+                    put("raw_notification_text", rawText)
+                    put("notification_timestamp", timestamp)
+                }
+                arr.put(item)
+                prefs.edit().putString(KEY_PENDING_QUEUE, arr.toString()).apply()
+                Log.w(TAG, "Notifikasi disimpan ke offline queue (total: ${arr.length()})")
+            }
+        }
+
+        fun flushPendingQueue(context: Context): Int {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val token = prefs.getString(KEY_DEVICE_TOKEN, null)
+            val baseUrl = prefs.getString(KEY_SERVER_URL, "https://webapiqris.biz.id")?.trimEnd('/')
+
+            if (token.isNullOrEmpty() || baseUrl.isNullOrEmpty()) return 0
+
+            val snapshot: List<JSONObject>
+            synchronized(queueLock) {
+                val raw = prefs.getString(KEY_PENDING_QUEUE, "[]") ?: "[]"
+                val arr = try {
+                    JSONArray(raw)
+                } catch (_: Exception) {
+                    JSONArray()
+                }
+                if (arr.length() == 0) return 0
+                snapshot = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            }
+
+            var flushedCount = 0
+            val remaining = JSONArray()
+            var networkFailed = false
+
+            for (item in snapshot) {
+                if (networkFailed) {
+                    remaining.put(item)
+                    continue
+                }
+
+                val pkg = item.optString("package_name")
+                val txt = item.optString("raw_notification_text")
+                val ts = item.optLong("notification_timestamp", System.currentTimeMillis())
+
+                val (code, body) = sendHttpNotify(baseUrl, token, pkg, txt, ts)
+                if (code in 200..299) {
+                    flushedCount++
+                    emitEvent(pkg, txt, ts, code, body)
+                } else if (code in 400..499) {
+                    // Client/validation error (e.g. unparsed amount) - drop from queue
+                    Log.w(TAG, "Drop item offline queue karena HTTP $code: $body")
+                } else {
+                    // Network (-1) or 5xx: keep this and subsequent items
+                    networkFailed = true
+                    remaining.put(item)
+                }
+            }
+
+            synchronized(queueLock) {
+                prefs.edit().putString(KEY_PENDING_QUEUE, remaining.toString()).apply()
+            }
+
+            return flushedCount
+        }
+
+        private fun sendHttpNotify(
+            baseUrl: String,
+            token: String,
+            packageName: String,
+            rawText: String,
+            timestamp: Long
+        ): Pair<Int, String> {
+            val endpoint = "$baseUrl/api/v1/listener/notify"
+            var conn: HttpURLConnection? = null
+            return try {
+                val url = URL(endpoint)
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("X-DEVICE-TOKEN", token)
+                    doOutput = true
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                }
+
+                val payload = JSONObject().apply {
+                    put("package_name", packageName)
+                    put("raw_notification_text", rawText)
+                    put("notification_timestamp", timestamp)
+                }
+
+                conn.outputStream.use { os: OutputStream ->
+                    os.write(payload.toString().toByteArray(Charsets.UTF_8))
+                    os.flush()
+                }
+
+                val responseCode = conn.responseCode
+                val stream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
+                val responseBody = stream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
+                Pair(responseCode, responseBody)
+            } catch (e: Exception) {
+                Log.e(TAG, "Gagal mengirim notifikasi ke $endpoint: ${e.message}")
+                Pair(-1, e.message ?: "Network error")
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+        private fun emitEvent(
+            packageName: String,
+            rawText: String,
+            timestamp: Long,
+            responseCode: Int,
+            responseBody: String
+        ) {
+            val eventMap = hashMapOf<String, Any?>(
+                "package_name" to packageName,
+                "raw_text" to rawText,
+                "timestamp" to timestamp,
+                "http_status" to responseCode,
+                "response" to responseBody
+            )
+            Handler(Looper.getMainLooper()).post {
+                eventSink?.success(eventMap)
+            }
+        }
     }
 
     private val executor = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val recentHashes = ConcurrentHashMap<String, Long>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -146,6 +305,7 @@ class WarisNotificationListenerService : NotificationListenerService() {
         val timestamp = sbn.postTime
 
         executor.execute {
+            flushPendingQueue(applicationContext)
             postNotificationToServer(packageName, fullNotification, timestamp)
         }
     }
@@ -154,17 +314,13 @@ class WarisNotificationListenerService : NotificationListenerService() {
         val pkg = packageName.lowercase()
         val lower = text.lowercase()
 
-        // 1. Strict whitelist: ONLY official bank, e-wallet & merchant apps
         val isAllowedApp = allowedPackagePrefixes.any { pkg.startsWith(it) || pkg.contains(it) }
         if (!isAllowedApp) return false
 
-        // 2. Reject promos, OTPs, outgoing transfers, and reminders
         if (excludedKeywords.any { lower.contains(it) }) return false
 
-        // 3. Must contain a valid Rupiah/IDR amount
         if (!amountRegex.containsMatchIn(lower)) return false
 
-        // 4. Must indicate incoming payment / credit
         return incomingKeywords.any { lower.contains(it) }
     }
 
@@ -178,53 +334,13 @@ class WarisNotificationListenerService : NotificationListenerService() {
             return
         }
 
-        val endpoint = "$baseUrl/api/v1/listener/notify"
-        var conn: HttpURLConnection? = null
+        val (responseCode, responseBody) = sendHttpNotify(baseUrl, token, packageName, rawText, timestamp)
+        Log.d(TAG, "Server response ($responseCode): $responseBody")
 
-        try {
-            val url = URL(endpoint)
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("X-DEVICE-TOKEN", token)
-                doOutput = true
-                connectTimeout = 10000
-                readTimeout = 10000
-            }
-
-            val payload = JSONObject().apply {
-                put("package_name", packageName)
-                put("raw_notification_text", rawText)
-                put("notification_timestamp", timestamp)
-            }
-
-            conn.outputStream.use { os: OutputStream ->
-                os.write(payload.toString().toByteArray(Charsets.UTF_8))
-                os.flush()
-            }
-
-            val responseCode = conn.responseCode
-            val stream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
-            val responseBody = stream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
-
-            Log.d(TAG, "Server response ($responseCode): $responseBody")
-
-            val eventMap = hashMapOf<String, Any?>(
-                "package_name" to packageName,
-                "raw_text" to rawText,
-                "timestamp" to timestamp,
-                "http_status" to responseCode,
-                "response" to responseBody
-            )
-
-            mainHandler.post {
-                eventSink?.success(eventMap)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Gagal mengirim notifikasi ke $endpoint: ${e.message}", e)
-        } finally {
-            conn?.disconnect()
+        if (responseCode in 200..299) {
+            emitEvent(packageName, rawText, timestamp, responseCode, responseBody)
+        } else if (responseCode == -1 || responseCode >= 500) {
+            enqueuePending(applicationContext, packageName, rawText, timestamp)
         }
     }
 

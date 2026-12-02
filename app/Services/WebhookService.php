@@ -19,9 +19,9 @@ class WebhookService
             return;
         }
 
-        // If generation has a specific callback_url, make sure it is registered for the merchant
+        // If generation has a specific callback_url, prioritize dispatching to that callback URL
         if (! empty($generation->callback_url)) {
-            MerchantWebhook::firstOrCreate(
+            $specificWebhook = MerchantWebhook::firstOrCreate(
                 [
                     'user_id' => $user->id,
                     'webhook_url' => trim($generation->callback_url),
@@ -31,11 +31,13 @@ class WebhookService
                     'is_active' => true,
                 ]
             );
-        }
 
-        $webhooks = MerchantWebhook::where('user_id', $user->id)
-            ->where('is_active', true)
-            ->get();
+            $webhooks = $specificWebhook->is_active ? collect([$specificWebhook]) : collect();
+        } else {
+            $webhooks = MerchantWebhook::where('user_id', $user->id)
+                ->where('is_active', true)
+                ->get();
+        }
 
         if ($webhooks->isEmpty()) {
             return;

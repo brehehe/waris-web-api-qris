@@ -38,6 +38,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   int _batteryLevel = 100;
   String _networkType = 'WIFI';
   String? _merchantName;
+  int _pendingQueueCount = 0;
 
   Map<String, dynamic> _stats = {
     'today_amount': 0,
@@ -90,6 +91,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
 
     await _checkPermission();
+    await _syncOfflineQueue();
     await _loadDeviceStatus();
     await _loadTransactions();
     await _sendHeartbeat();
@@ -110,6 +112,23 @@ class _DashboardScreenState extends State<DashboardScreen>
         ),
       );
     });
+  }
+
+  Future<void> _syncOfflineQueue() async {
+    final flushed = await NativeListenerBridge.flushPendingQueue();
+    final remaining = await NativeListenerBridge.getPendingQueueCount();
+    if (mounted) {
+      setState(() => _pendingQueueCount = remaining);
+      if (flushed > 0) {
+        _loadTransactions();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$flushed notifikasi tertunda berhasil dikirim ulang!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _checkPermission() async {
@@ -157,7 +176,13 @@ class _DashboardScreenState extends State<DashboardScreen>
           _lastPingMs = ping;
         });
       }
-    } catch (_) {}
+      await _syncOfflineQueue();
+    } catch (_) {
+      final remaining = await NativeListenerBridge.getPendingQueueCount();
+      if (mounted) {
+        setState(() => _pendingQueueCount = remaining);
+      }
+    }
   }
 
   Future<void> _loadTransactions() async {
@@ -410,6 +435,38 @@ class _DashboardScreenState extends State<DashboardScreen>
                           ),
                         ),
                       ],
+                    ),
+                  ],
+                ),
+              ),
+
+            if (_pendingQueueCount > 0)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.cloud_upload_rounded,
+                        color: Color(0xFF1D4ED8)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '$_pendingQueueCount notifikasi tertunda (offline queue) menunggu koneksi.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1E3A8A),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _syncOfflineQueue,
+                      child: const Text('Kirim Ulang'),
                     ),
                   ],
                 ),

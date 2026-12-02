@@ -124,3 +124,59 @@ it('prevents double crediting when approveTopup is called twice', function () {
 
     expect((float) $wallet->fresh()->balance)->toBe(60000.0);
 });
+
+it('deduplicates retried notifications with identical timestamp from offline queue', function () {
+    $merchant = User::factory()->create([
+        'role' => UserRole::Customer,
+        'is_active' => true,
+    ]);
+    Wallet::create(['user_id' => $merchant->id, 'balance' => 50000]);
+
+    $qris = CustomerQris::create([
+        'user_id' => $merchant->id,
+        'qris_code' => 'QRS-DEDUP-01',
+        'label' => 'Kasir Dedup',
+        'raw_static_payload' => '00020101021126590014ID.CO.QRIS.WWW5204581253033605802ID5910TOKO DEMO6007JAKARTA6304ABCD',
+        'merchant_name' => 'TOKO DEMO',
+        'is_active' => true,
+    ]);
+
+    QrisGeneration::create([
+        'user_id' => $merchant->id,
+        'customer_qris_id' => $qris->id,
+        'reference_id' => 'INV-DEDUP-01',
+        'amount' => 15000,
+        'fee_charged' => 100,
+        'dynamic_payload' => '000201010212...',
+        'status' => QrisStatus::Pending,
+        'created_at' => now(),
+    ]);
+
+    $device = ListenerDevice::create([
+        'user_id' => $merchant->id,
+        'device_name' => 'HP Kasir',
+        'pairing_code' => 'DEDUP1',
+        'device_token' => 'tok_'.Str::random(32),
+        'is_online' => true,
+        'is_active' => true,
+    ]);
+
+    $ts = now()->getTimestampMs();
+    $payload = [
+        'package_name' => 'com.shopee.sz.partner',
+        'raw_notification_text' => 'Shopee Partner: Pembayaran QRIS sebesar Rp15.000 berhasil diterima',
+        'notification_timestamp' => $ts,
+    ];
+
+    $first = $this->withHeaders(['X-DEVICE-TOKEN' => $device->device_token])
+        ->postJson('/api/v1/listener/notify', $payload)
+        ->assertOk()
+        ->json('notification_id');
+
+    $second = $this->withHeaders(['X-DEVICE-TOKEN' => $device->device_token])
+        ->postJson('/api/v1/listener/notify', $payload)
+        ->assertOk()
+        ->json('notification_id');
+
+    expect($second)->toBe($first);
+});

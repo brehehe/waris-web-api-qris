@@ -43,6 +43,26 @@ class NativeListenerBridge {
     await _methodChannel.invokeMethod('clearCredentials');
   }
 
+  static Future<int> getPendingQueueCount() async {
+    try {
+      final count =
+          await _methodChannel.invokeMethod<int>('getPendingQueueCount');
+      return count ?? 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
+  static Future<int> flushPendingQueue() async {
+    try {
+      final flushed =
+          await _methodChannel.invokeMethod<int>('flushPendingQueue');
+      return flushed ?? 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
   static Stream<Map<String, dynamic>> get notificationEvents {
     _notificationStream ??= _eventChannel.receiveBroadcastStream().map(
           (event) => Map<String, dynamic>.from(event as Map),

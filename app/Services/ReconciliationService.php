@@ -52,7 +52,30 @@ class ReconciliationService
             ? Carbon::createFromTimestampMs((int) $data['notification_timestamp'])
             : now();
 
-        return DB::transaction(function () use ($device, $amount, $bankName, $packageName, $rawText, $senderInfo, $capturedAt): array {
+        return DB::transaction(function () use ($device, $amount, $bankName, $packageName, $rawText, $senderInfo, $capturedAt, $data): array {
+            // 0. Idempotency guard for Android Offline Retry Queue:
+            // If exact same notification (device + raw_text + timestamp) was already processed, return it cleanly.
+            if (isset($data['notification_timestamp'])) {
+                $existingNotification = ListenerNotification::with('matchedGeneration')
+                    ->where('listener_device_id', $device->id)
+                    ->where('raw_text', $rawText)
+                    ->whereBetween('captured_at', [
+                        $capturedAt->copy()->subSeconds(2),
+                        $capturedAt->copy()->addSeconds(2),
+                    ])
+                    ->first();
+
+                if ($existingNotification) {
+                    return [
+                        'status' => $existingNotification->match_status === NotificationMatchStatus::Matched ? 'matched' : 'unmatched',
+                        'match_type' => $existingNotification->matched_generation_id ? 'qris_generation' : null,
+                        'notification' => $existingNotification,
+                        'generation' => $existingNotification->matchedGeneration,
+                        'topup' => null,
+                    ];
+                }
+            }
+
             // 1. First priority: Check if this matches a pending TopupRequest (Deposit Saldo via QRIS)
             $topupQuery = TopupRequest::where('status', TopupStatus::Pending)
                 ->where(function ($q) use ($amount) {

@@ -4,11 +4,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val methodChannelName = "id.waris.waris_companion/listener"
@@ -62,6 +65,17 @@ class MainActivity : FlutterActivity() {
                         )
                         prefs.edit().clear().apply()
                         result.success(true)
+                    }
+                    "getPendingQueueCount" -> {
+                        result.success(WarisNotificationListenerService.getPendingQueueCount(this))
+                    }
+                    "flushPendingQueue" -> {
+                        Executors.newSingleThreadExecutor().execute {
+                            val flushed = WarisNotificationListenerService.flushPendingQueue(applicationContext)
+                            Handler(Looper.getMainLooper()).post {
+                                result.success(flushed)
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }
