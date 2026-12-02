@@ -10,10 +10,10 @@ import android.util.Log
 import io.flutter.plugin.common.EventChannel
 import org.json.JSONObject
 import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 class WarisNotificationListenerService : NotificationListenerService() {
@@ -27,10 +27,88 @@ class WarisNotificationListenerService : NotificationListenerService() {
 
         @Volatile
         var eventSink: EventChannel.EventSink? = null
+
+        private val amountRegex = Regex("""(?:rp|idr)\.?\s*[0-9]+(?:[.,][0-9]{1,3})*""")
+
+        private val allowedPackagePrefixes = listOf(
+            // Shopee Partner & ShopeePay
+            "com.shopee.sz.partner",
+            "com.shopee.partner",
+            "com.shopeepay",
+            "com.shopee.id",
+            // GoBiz & GoPay Merchant
+            "com.gojek.gobiz",
+            "com.gopay.merchant",
+            // DANA & DANA Bisnis
+            "id.dana",
+            // OVO & OVO Merchant
+            "ovo.id",
+            "com.ovo.merchant",
+            // BCA & Merchant BCA
+            "com.bca",
+            "id.co.bca",
+            // Mandiri Livin' & Livin' Merchant
+            "com.bankmandiri",
+            "id.co.bankmandiri",
+            // BRI, BRImo & BRImerchant
+            "id.co.bri",
+            "bri.delivery",
+            // BNI & Wondr
+            "src.com.bni",
+            "id.co.bni",
+            "com.bni",
+            // Bank Digital & Syariah lainnya
+            "id.co.seabank",
+            "com.bsm.activity2",
+            "id.co.bankbsi",
+            "com.jago.digitalBanking",
+            "id.co.cimbniaga",
+            "net.myinfosys.PermataMobileX",
+            "com.btpn.dc",
+            "com.telkom.mwallet",
+            "com.astrapay"
+        )
+
+        private val incomingKeywords = listOf(
+            "diterima",
+            "uang masuk",
+            "transfer masuk",
+            "dana masuk",
+            "pembayaran qris",
+            "terima pembayaran",
+            "menerima pembayaran",
+            "saldo bertambah",
+            "transaksi masuk",
+            "kredit",
+            "telah masuk",
+            "berhasil masuk"
+        )
+
+        private val excludedKeywords = listOf(
+            "otp",
+            "kode verifikasi",
+            "jangan berikan",
+            "promo",
+            "diskon",
+            "cashback",
+            "voucher",
+            "gratis",
+            "klik di sini",
+            "klik disini",
+            "tagihan",
+            "jatuh tempo",
+            "transfer ke ",
+            "berhasil transfer ke",
+            "pembayaran ke ",
+            "kirim uang ke",
+            "topup berhasil",
+            "isi saldo berhasil"
+        )
     }
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val recentHashes = ConcurrentHashMap<String, Long>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.notification == null) return
@@ -50,9 +128,21 @@ class WarisNotificationListenerService : NotificationListenerService() {
         val fullNotification = "$title $bodyText".trim()
         if (fullNotification.isEmpty()) return
 
-        if (!isFinancialNotification(packageName, fullNotification)) return
+        if (!isIncomingPaymentNotification(packageName, fullNotification)) return
 
-        Log.d(TAG, "Captured financial notification from $packageName: $fullNotification")
+        // Deduplicate identical notifications within 10 seconds
+        val now = System.currentTimeMillis()
+        val hashKey = "$packageName|$fullNotification"
+        val prevTime = recentHashes[hashKey]
+        if (prevTime != null && (now - prevTime) < 10_000L) {
+            return
+        }
+        recentHashes[hashKey] = now
+        if (recentHashes.size > 100) {
+            recentHashes.entries.removeIf { (now - it.value) > 30_000L }
+        }
+
+        Log.d(TAG, "Captured incoming payment notification from $packageName: $fullNotification")
         val timestamp = sbn.postTime
 
         executor.execute {
@@ -60,32 +150,22 @@ class WarisNotificationListenerService : NotificationListenerService() {
         }
     }
 
-    private fun isFinancialNotification(packageName: String, text: String): Boolean {
+    private fun isIncomingPaymentNotification(packageName: String, text: String): Boolean {
         val pkg = packageName.lowercase()
         val lower = text.lowercase()
 
-        val supportedPackages = listOf(
-            "shopee", "gobiz", "gojek", "dana", "ovo", "bca", "bri",
-            "mandiri", "bni", "seabank", "bsm", "bsi", "cimb", "jago",
-            "permata", "jenius", "linkaja", "astrapay"
-        )
+        // 1. Strict whitelist: ONLY official bank, e-wallet & merchant apps
+        val isAllowedApp = allowedPackagePrefixes.any { pkg.startsWith(it) || pkg.contains(it) }
+        if (!isAllowedApp) return false
 
-        if (supportedPackages.any { pkg.contains(it) }) {
-            return lower.contains("rp") ||
-                lower.contains("idr") ||
-                lower.contains("pembayaran") ||
-                lower.contains("transfer") ||
-                lower.contains("qris") ||
-                lower.contains("diterima") ||
-                lower.contains("masuk") ||
-                lower.contains("berhasil")
-        }
+        // 2. Reject promos, OTPs, outgoing transfers, and reminders
+        if (excludedKeywords.any { lower.contains(it) }) return false
 
-        val financialKeywords = listOf(
-            "rp", "idr", "pembayaran qris", "uang masuk", "transfer masuk",
-            "dana masuk", "terima pembayaran", "berhasil diterima"
-        )
-        return financialKeywords.any { lower.contains(it) }
+        // 3. Must contain a valid Rupiah/IDR amount
+        if (!amountRegex.containsMatchIn(lower)) return false
+
+        // 4. Must indicate incoming payment / credit
+        return incomingKeywords.any { lower.contains(it) }
     }
 
     private fun postNotificationToServer(packageName: String, rawText: String, timestamp: Long) {

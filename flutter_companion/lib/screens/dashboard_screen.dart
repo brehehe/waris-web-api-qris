@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/native_listener_bridge.dart';
 import '../services/waris_api_service.dart';
 import 'pairing_screen.dart';
+import 'qr_scanner_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final String serverUrl;
@@ -318,6 +319,17 @@ class _DashboardScreenState extends State<DashboardScreen>
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Scan QRIS / Barcode',
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const QrScannerScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Simulasi Notifikasi',
             icon: const Icon(Icons.bolt_rounded),

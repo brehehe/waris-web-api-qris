@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/native_listener_bridge.dart';
 import '../services/waris_api_service.dart';
 import 'dashboard_screen.dart';
+import 'qr_scanner_screen.dart';
 
 class PairingScreen extends StatefulWidget {
   const PairingScreen({super.key});
@@ -198,6 +199,23 @@ class _PairingScreenState extends State<PairingScreen> {
                         labelText: 'Kode Pairing (dari Dashboard Web)',
                         hintText: 'Contoh: A1B2C3 atau WRS-DEMO',
                         prefixIcon: const Icon(Icons.link_rounded),
+                        suffixIcon: IconButton(
+                          tooltip: 'Scan QR / Barcode Pairing',
+                          icon: const Icon(Icons.qr_code_scanner_rounded),
+                          onPressed: () async {
+                            final scanned = await Navigator.of(context).push<String>(
+                              MaterialPageRoute(
+                                builder: (_) => const QrScannerScreen(
+                                  returnResultOnly: true,
+                                  title: 'Scan QR Pairing',
+                                ),
+                              ),
+                            );
+                            if (scanned != null && scanned.isNotEmpty) {
+                              _pairingCodeCtrl.text = scanned.trim();
+                            }
+                          },
+                        ),
                         filled: true,
                         fillColor: Colors.white,
                         border: OutlineInputBorder(
