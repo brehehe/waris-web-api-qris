@@ -30,7 +30,7 @@ interface MutationItem {
     device?: {
         id: string;
         device_name: string;
-        model: string | null;
+        device_model: string | null;
     } | null;
     matched_generation?: {
         id: string;

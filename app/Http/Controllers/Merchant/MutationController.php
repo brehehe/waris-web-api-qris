@@ -25,7 +25,7 @@ class MutationController extends Controller
         $deviceIds = $user->listenerDevices()->pluck('id');
 
         $query = ListenerNotification::with([
-            'device:id,device_name,model',
+            'device:id,device_name,device_model',
             'matchedGeneration:id,reference_id,amount,status',
         ])
             ->whereIn('listener_device_id', $deviceIds);
